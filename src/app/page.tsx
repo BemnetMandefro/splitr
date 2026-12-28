@@ -1,12 +1,50 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Expenses from "@/components/Expenses";
 
 type Person = { id: string; name: string };
-type Group = { name: string; people: Person[] };
+type Expense = {
+  id: string;
+  description: string;
+  amountCents: number;
+  paidById: string;
+  sharedByIds: string[];
+};
+type Group = { name: string; people: Person[]; expenses: Expense[] };
+
+function useGroup(): [Group, (group: Group) => void] {
+  const [group, setGroup] = useState<Group>({
+    name: "",
+    people: [],
+    expenses: [],
+  });
+
+  useEffect(() => {
+    const saved = localStorage.getItem("splitr-group");
+    if (saved) {
+      try {
+        const timeout = window.setTimeout(() => {
+          setGroup(JSON.parse(saved));
+        }, 0);
+
+        return () => window.clearTimeout(timeout);
+      } catch {
+        localStorage.removeItem("splitr-group");
+      }
+    }
+  }, []);
+
+  function save(nextGroup: Group) {
+    setGroup(nextGroup);
+    localStorage.setItem("splitr-group", JSON.stringify(nextGroup));
+  }
+
+  return [group, save];
+}
 
 export default function Home() {
-  const [group, save] = useState<Group>({ name: "", people: [] });
+  const [group, save] = useGroup();
   const [name, setName] = useState("");
 
   function addPerson(e: React.SyntheticEvent) {
@@ -43,12 +81,14 @@ export default function Home() {
       </form>
 
       <ul className="space-y-2">
-        {group.people.map((p) => (
+        {group.people.map((p: { id: string; name: string }) => (
           <li key={p.id} className="rounded-lg border p-3">
             {p.name}
           </li>
         ))}
       </ul>
+
+      <Expenses group={group} save={(next) => save(next as Group)} />
     </main>
   );
 }
