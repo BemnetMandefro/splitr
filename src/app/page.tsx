@@ -1,43 +1,63 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Expenses from "@/components/Expenses";
 
-type Person = { id: string; name: string };
-type Expense = {
+interface Person {
+  id: string;
+  name: string;
+}
+
+interface Expense {
   id: string;
   description: string;
   amountCents: number;
   paidById: string;
   sharedByIds: string[];
-};
-type Group = { name: string; people: Person[]; expenses: Expense[] };
+}
 
-function useGroup(): [Group, (group: Group) => void] {
-  const [group, setGroup] = useState<Group>({
-    name: "",
-    people: [],
-    expenses: [],
-  });
+interface Group {
+  id: string;
+  name: string;
+  people: Person[];
+  expenses: Expense[];
+}
 
-  useEffect(() => {
-    const saved = localStorage.getItem("splitr-group");
-    if (saved) {
+function useGroup(): [
+  Group,
+  (nextGroup: Partial<Group> & Pick<Group, "people" | "expenses">) => void
+] {
+  const [group, setGroup] = useState<Group>(() => {
+    if (typeof window === "undefined") {
+      return {
+        id: "main",
+        name: "",
+        people: [],
+        expenses: [],
+      };
+    }
+
+    const stored = localStorage.getItem("splitr-group");
+    if (stored) {
       try {
-        const timeout = window.setTimeout(() => {
-          setGroup(JSON.parse(saved));
-        }, 0);
-
-        return () => window.clearTimeout(timeout);
+        return JSON.parse(stored);
       } catch {
         localStorage.removeItem("splitr-group");
       }
     }
-  }, []);
 
-  function save(nextGroup: Group) {
-    setGroup(nextGroup);
-    localStorage.setItem("splitr-group", JSON.stringify(nextGroup));
+    return {
+      id: "main",
+      name: "",
+      people: [],
+      expenses: [],
+    };
+  });
+
+  function save(nextGroup: Partial<Group> & Pick<Group, "people" | "expenses">) {
+    const merged: Group = { ...group, ...nextGroup };
+    setGroup(merged);
+    localStorage.setItem("splitr-group", JSON.stringify(merged));
   }
 
   return [group, save];
@@ -53,6 +73,29 @@ export default function Home() {
     const person = { id: crypto.randomUUID(), name: name.trim() };
     save({ ...group, people: [...group.people, person] });
     setName("");
+  }
+
+  function removePerson(id: string) {
+    const used = group.expenses.some(
+      (x: (typeof group.expenses)[number]) =>
+        x.paidById === id || x.sharedByIds.includes(id)
+    );
+    if (used) {
+      alert("Delete this person's expenses first.");
+      return;
+    }
+    save({
+      ...group,
+      people: group.people.filter(
+        (p: (typeof group.people)[number]) => p.id !== id
+      ),
+    });
+  }
+
+  function reset() {
+    if (confirm("Delete the whole group?")) {
+      save({ id: "main", name: "", people: [], expenses: [] });
+    }
   }
 
   return (
@@ -81,14 +124,21 @@ export default function Home() {
       </form>
 
       <ul className="space-y-2">
-        {group.people.map((p: { id: string; name: string }) => (
-          <li key={p.id} className="rounded-lg border p-3">
+        {group.people.map((p) => (
+          <li key={p.id} className="flex justify-between rounded-lg border p-3">
             {p.name}
+            <button type="button" onClick={() => removePerson(p.id)}>
+              Remove
+            </button>
           </li>
         ))}
       </ul>
 
-      <Expenses group={group} save={(next) => save(next as Group)} />
+      <Expenses group={group} save={save} />
+
+      <button type="button" onClick={reset} className="text-sm text-red-600">
+        Reset group
+      </button>
     </main>
   );
 }
