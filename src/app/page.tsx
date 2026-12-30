@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Expenses from "@/components/Expenses";
+import Share from "@/components/Share";
 
 interface Person {
   id: string;
@@ -135,6 +136,7 @@ export default function Home() {
       </ul>
 
       <Expenses group={group} save={save} />
+      <Share group={group} save={save} />
 
       <button type="button" onClick={reset} className="text-sm text-red-600">
         Reset group
