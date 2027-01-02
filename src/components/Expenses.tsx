@@ -1,64 +1,8 @@
 "use client";
 
 import { useState } from "react";
-
-type Person = { id: string; name: string };
-type Expense = {
-  id: string;
-  description: string;
-  amountCents: number;
-  paidById: string;
-  sharedByIds: string[];
-};
-type Group = { people: Person[]; expenses: Expense[] };
-
-function settle(group: Group) {
-  const balances = new Map(group.people.map((person: Group["people"][number]) => [person.id, 0]));
-
-  for (const expense of group.expenses) {
-    balances.set(expense.paidById, (balances.get(expense.paidById) ?? 0) + expense.amountCents);
-
-    const count = expense.sharedByIds.length;
-    if (!count) continue;
-
-    const share = Math.floor(expense.amountCents / count);
-    const remainder = expense.amountCents - share * count;
-
-    expense.sharedByIds.forEach((id, index) => {
-      balances.set(id, (balances.get(id) ?? 0) - share - (index < remainder ? 1 : 0));
-    });
-  }
-
-  const debtors = group.people
-    .map((person) => ({ id: person.id, amountCents: -(balances.get(person.id) ?? 0) }))
-    .filter((person) => person.amountCents > 0)
-    .sort((a, b) => b.amountCents - a.amountCents);
-  const creditors = group.people
-    .map((person) => ({ id: person.id, amountCents: balances.get(person.id) ?? 0 }))
-    .filter((person) => person.amountCents > 0)
-    .sort((a, b) => b.amountCents - a.amountCents);
-
-  const payments: { fromId: string; toId: string; amountCents: number }[] = [];
-  let debtorIndex = 0;
-  let creditorIndex = 0;
-
-  while (debtorIndex < debtors.length && creditorIndex < creditors.length) {
-    const debtor = debtors[debtorIndex];
-    const creditor = creditors[creditorIndex];
-    const amountCents = Math.min(debtor.amountCents, creditor.amountCents);
-
-    if (amountCents > 0) {
-      payments.push({ fromId: debtor.id, toId: creditor.id, amountCents });
-      debtor.amountCents -= amountCents;
-      creditor.amountCents -= amountCents;
-    }
-
-    if (debtor.amountCents === 0) debtorIndex++;
-    if (creditor.amountCents === 0) creditorIndex++;
-  }
-
-  return payments;
-}
+import { settle } from "@/lib/settle";
+import type { Group } from "@/lib/types";
 
 type Props = { group: Group; save: (next: Group) => void };
 
@@ -70,9 +14,12 @@ export default function Expenses({ group, save }: Props) {
   const [amount, setAmount] = useState("");
   const [paidById, setPaidById] = useState("");
   const [excluded, setExcluded] = useState<string[]>([]);
+  const [shares, setShares] = useState<Record<string, number>>({});
 
   const nameOf = (id: string) => group.people.find((p) => p.id === id)?.name;
-  const payer = paidById || group.people[0]?.id;
+  const payer = group.people.some((p) => p.id === paidById)
+    ? paidById
+    : group.people[0]?.id;
   const sharedByIds = group.people
     .map((p) => p.id)
     .filter((id) => !excluded.includes(id));
@@ -89,10 +36,12 @@ export default function Expenses({ group, save }: Props) {
       amountCents,
       paidById: payer,
       sharedByIds,
+      shares,
     };
     save({ ...group, expenses: [...group.expenses, expense] });
     setDescription("");
     setAmount("");
+    setShares({});
   }
 
   function toggle(id: string) {
@@ -123,14 +72,25 @@ export default function Expenses({ group, save }: Props) {
             ))}
           </select>
         </label>
-        <fieldset className="flex flex-wrap gap-3">
-          <legend>Shared by</legend>
+        <fieldset className="space-y-2">
+          <legend>Shared by (shares)</legend>
           {group.people.map((p) => (
-            <label key={p.id} className="flex gap-1">
-              <input type="checkbox" checked={!excluded.includes(p.id)}
-                onChange={() => toggle(p.id)} />
-              {p.name}
-            </label>
+            <div key={p.id} className="flex items-center justify-between gap-3">
+              <label className="flex gap-2">
+                <input type="checkbox" checked={!excluded.includes(p.id)}
+                  onChange={() => toggle(p.id)} />
+                {p.name}
+              </label>
+              <input type="number" min="1" step="1" required
+                aria-label={`Shares for ${p.name}`}
+                className="w-20 rounded-lg border p-1"
+                disabled={excluded.includes(p.id)}
+                value={shares[p.id] ?? 1}
+                onChange={(e) => setShares({
+                  ...shares,
+                  [p.id]: Math.max(1, Math.round(Number(e.target.value))),
+                })} />
+            </div>
           ))}
         </fieldset>
         <button className="w-full rounded-lg bg-emerald-600 p-3 text-white">

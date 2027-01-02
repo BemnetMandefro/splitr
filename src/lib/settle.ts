@@ -7,14 +7,16 @@ export function getBalances({ people, expenses }: Group) {
   const add = (id: string, cents: number) =>
     balances.set(id, (balances.get(id) ?? 0) + cents);
 
-  for (const { amountCents, paidById, sharedByIds } of expenses) {
-    const count = sharedByIds.length;
-    if (count === 0) continue;
+  for (const { amountCents, paidById, sharedByIds, shares } of expenses) {
+    if (sharedByIds.length === 0) continue;
+
+    const weights = sharedByIds.map((id) => shares?.[id] ?? 1);
+    const total = weights.reduce((sum, w) => sum + w, 0);
+    const parts = weights.map((w) => Math.floor((amountCents * w) / total));
+    const extra = amountCents - parts.reduce((sum, p) => sum + p, 0);
 
     add(paidById, amountCents);
-    const share = Math.floor(amountCents / count);
-    const extra = amountCents % count;
-    sharedByIds.forEach((id, i) => add(id, -(share + (i < extra ? 1 : 0))));
+    sharedByIds.forEach((id, i) => add(id, -(parts[i] + (i < extra ? 1 : 0))));
   }
   return balances;
 }

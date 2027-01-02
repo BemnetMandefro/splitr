@@ -9,6 +9,7 @@ export type Expense = {
   amountCents: number;
   paidById: string;
   sharedByIds: string[];
+  shares?: Record<string, number>;
 };
 
 export type Group = {
