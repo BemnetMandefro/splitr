@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { settle } from "./settle";
 import type { Group } from "./types";
 
-const makeGroup = (amountCents: number): Group => ({
+const makeGroup = (
+  amountCents: number,
+  shares?: Record<string, number>
+): Group => ({
   id: "g",
   name: "Trip",
   people: [
@@ -17,6 +20,7 @@ const makeGroup = (amountCents: number): Group => ({
       amountCents,
       paidById: "a",
       sharedByIds: ["a", "b", "c"],
+      shares,
     },
   ],
 });
@@ -33,6 +37,13 @@ describe("settle", () => {
     expect(settle(makeGroup(1000))).toEqual([
       { fromId: "b", toId: "a", amountCents: 333 },
       { fromId: "c", toId: "a", amountCents: 333 },
+    ]);
+  });
+
+  it("splits by shares", () => {
+    expect(settle(makeGroup(3000, { b: 2 }))).toEqual([
+      { fromId: "b", toId: "a", amountCents: 1500 },
+      { fromId: "c", toId: "a", amountCents: 750 },
     ]);
   });
 
